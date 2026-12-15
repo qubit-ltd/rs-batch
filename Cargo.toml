@@ -39,8 +39,8 @@ loom = { version = "^0.7", optional = true }
 
 qubit-atomic = "^0.19"
 qubit-atomic-loom = { version = "^0.19", optional = true }
-qubit-function = "^0.18"
-qubit-progress = { version = "^0.9", default-features = false }
+qubit-function = "^0.19"
+qubit-progress = { version = "^0.10", default-features = false }
 
 [features]
 loom-tests = ["dep:loom", "dep:qubit-atomic-loom"]
