@@ -14,14 +14,11 @@ use std::sync::Arc;
 use std::sync::Barrier;
 use std::sync::Condvar;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use qubit_atomic::ArcAtomic;
-use qubit_atomic::ArcAtomicCount;
+use qubit_atomic::Atomic;
 use qubit_atomic::AtomicCount;
 use qubit_batch::BatchExecutionError;
 use qubit_batch::BatchExecutor;
@@ -95,22 +92,22 @@ fn test_parallel_batch_executor_executes_with_configured_parallelism() {
                 .sequential_threshold(1)
                 .build()
                 .expect("parallel executor should build");
-            let active = Arc::new(AtomicUsize::new(0));
-            let maximum = Arc::new(AtomicUsize::new(0));
+            let active = Arc::new(Atomic::<usize>::new(0));
+            let maximum = Arc::new(Atomic::<usize>::new(0));
             let entered = Arc::new(Barrier::new(2));
             let release = Arc::new(Barrier::new(2));
             let work = {
                 let active = Arc::clone(&active);
                 let maximum = Arc::clone(&maximum);
                 move |index: usize| {
-                    let now = active.fetch_add(1, Ordering::SeqCst) + 1;
-                    maximum.fetch_max(now, Ordering::SeqCst);
+                    let now = active.seq_cst().inc_and_get();
+                    maximum.seq_cst().fetch_max(now);
                     if index < 2 {
                         entered.wait();
-                        maximum.fetch_max(active.load(Ordering::SeqCst), Ordering::SeqCst);
+                        maximum.seq_cst().fetch_max(active.load_seq_cst());
                         release.wait();
                     }
-                    active.fetch_sub(1, Ordering::SeqCst);
+                    active.seq_cst().fetch_dec();
                 }
             };
             let tasks = (0usize..6).map(|index| {
@@ -127,8 +124,8 @@ fn test_parallel_batch_executor_executes_with_configured_parallelism() {
             assert_eq!(result.completed_count(), 6);
             assert_eq!(result.succeeded_count(), 6);
             assert_eq!(result.failure_count(), 0);
-            assert_eq!(maximum.load(Ordering::SeqCst), 2);
-            assert_eq!(active.load(Ordering::SeqCst), 0);
+            assert_eq!(maximum.load_seq_cst(), 2);
+            assert_eq!(active.load_seq_cst(), 0);
         },
     );
 }
@@ -140,8 +137,8 @@ fn test_parallel_batch_executor_uses_sequential_threshold() {
         .sequential_threshold(8)
         .build()
         .expect("parallel executor should build");
-    let active_count = ArcAtomicCount::zero();
-    let max_active_count = ArcAtomic::new(0usize);
+    let active_count = Arc::new(AtomicCount::zero());
+    let max_active_count = Arc::new(Atomic::<usize>::new(0));
     let tasks = (0..4)
         .map(|_| ActiveTrackingTask::new(active_count.clone(), max_active_count.clone(), Duration::from_millis(1)))
         .collect::<Vec<_>>();
@@ -170,8 +167,8 @@ fn test_parallel_batch_executor_supports_non_static_tasks() {
         .expect("borrowed tasks should execute");
 
     assert_eq!(result.succeeded_count(), 2);
-    assert_eq!(first.get(), 1);
-    assert_eq!(second.get(), 1);
+    assert_eq!(first.load(), 1);
+    assert_eq!(second.load(), 1);
 }
 
 #[test]
@@ -472,9 +469,9 @@ fn run_coordinated_progress_batch(
 #[derive(Debug)]
 struct ActiveTrackingTask {
     /// Shared count of currently running tasks.
-    active_count: ArcAtomicCount,
+    active_count: Arc<AtomicCount>,
     /// Shared maximum active count observed by any task.
-    max_active_count: ArcAtomic<usize>,
+    max_active_count: Arc<Atomic<usize>>,
     /// Time to keep the task active.
     duration: Duration,
 }
@@ -491,7 +488,7 @@ impl ActiveTrackingTask {
     /// # Returns
     ///
     /// A task configured with the supplied counters.
-    fn new(active_count: ArcAtomicCount, max_active_count: ArcAtomic<usize>, duration: Duration) -> Self {
+    fn new(active_count: Arc<AtomicCount>, max_active_count: Arc<Atomic<usize>>, duration: Duration) -> Self {
         Self {
             active_count,
             max_active_count,

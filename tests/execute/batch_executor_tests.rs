@@ -9,9 +9,8 @@
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::io;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 
+use qubit_atomic::Atomic;
 use qubit_batch::BatchExecutionError;
 use qubit_batch::BatchExecutor;
 use qubit_batch::BatchOutcome;
@@ -133,7 +132,7 @@ fn test_for_each_start_failure_matches_concrete_sequential_behavior() {
 /// Checks successful consumption through the trait default adapter.
 fn assert_for_each_converts_once<X: BatchExecutor<SchedulerError = Infallible>>(executor: &X) {
     let conversions = Cell::new(0);
-    let sum = AtomicUsize::new(0);
+    let sum = Atomic::<usize>::new(0);
     let outcome = BatchExecutor::for_each_with_count(
         executor,
         CountedSource {
@@ -142,7 +141,7 @@ fn assert_for_each_converts_once<X: BatchExecutor<SchedulerError = Infallible>>(
         },
         3,
         |value| {
-            sum.fetch_add(value, Ordering::Relaxed);
+            sum.relaxed().fetch_add(value);
             Ok::<(), ()>(())
         },
     )
@@ -151,7 +150,7 @@ fn assert_for_each_converts_once<X: BatchExecutor<SchedulerError = Infallible>>(
     assert_eq!(outcome.completed_count(), 3);
     assert_eq!(outcome.succeeded_count(), 3);
     assert_eq!(conversions.get(), 1, "consumption converts the source once");
-    assert_eq!(sum.load(Ordering::Relaxed), 9);
+    assert_eq!(sum.load_relaxed(), 9);
 }
 
 #[test]
