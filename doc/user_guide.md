@@ -3,7 +3,7 @@
 [中文用户手册](user_guide.zh_CN.md) · [README](../README.md) ·
 [API documentation](https://docs.rs/qubit-batch)
 
-Applies to `qubit-batch` 0.14 and Rust 1.94 or later. This guide is for an
+Applies to `qubit-batch` 0.15 and Rust 1.94 or later. This guide is for an
 application or library author who has one finite collection to handle now and
 needs an auditable outcome, rather than a persistent queue, scheduler, or
 worker pool.
@@ -42,7 +42,7 @@ attempted rows, two successes, and one failure at index 1.
 
 ```toml
 [dependencies]
-qubit-batch = "0.14"
+qubit-batch = "^0.15"
 ```
 
 ## Core Workflow
@@ -149,7 +149,7 @@ caller-owned data when they satisfy `Send`, because the parallel path uses
 scoped workers. For consumer state, capture an owned value such as a cloned `Arc`:
 `Arc::clone` gives the consumer its own shared ownership, rather than extending
 the lifetime of a borrowed value. Use
-[`SequentialBatchProcessor::with_consumer`](https://docs.rs/qubit-batch/0.14.4/qubit_batch/process/impls/struct.SequentialBatchProcessor.html#method.with_consumer) when the consumer needs to borrow
+[`SequentialBatchProcessor::with_consumer`](https://docs.rs/qubit-batch/0.15/qubit_batch/process/impls/struct.SequentialBatchProcessor.html#method.with_consumer) when the consumer needs to borrow
 caller-owned state. The parallel processor uses sequential execution for small
 batches by default; configure `thread_count` and `sequential_threshold` after
 measuring the workload:
@@ -368,7 +368,7 @@ events may be coalesced on parallel paths; only lifecycle ordering is asserted.
 
 ```toml
 [dependencies]
-qubit-batch = "0.14"
+qubit-batch = "^0.15"
 qubit-progress = { version = "0.9", default-features = false }
 ```
 

@@ -15,7 +15,7 @@
 
 ```toml
 [dependencies]
-qubit-batch = "0.14"
+qubit-batch = "^0.15"
 ```
 
 需要 Rust 1.100.1 或更高版本。直接实现 `Runnable`、`Callable` 或 `Consumer` 时需加入

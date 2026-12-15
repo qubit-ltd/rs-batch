@@ -15,7 +15,7 @@ without coupling a shared library to a particular async runtime.
 
 ```toml
 [dependencies]
-qubit-batch = "0.14"
+qubit-batch = "^0.15"
 ```
 
 Use Rust 1.100.1 or later. Add `qubit-function = "0.18"` when implementing

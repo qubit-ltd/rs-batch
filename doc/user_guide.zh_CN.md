@@ -3,7 +3,7 @@
 [English user guide](user_guide.md) · [README](../README.zh_CN.md) ·
 [API 文档](https://docs.rs/qubit-batch)
 
-本文适用于 `qubit-batch` 0.14 和 Rust 1.94 及以上版本。面向需要立刻处理一批有限
+本文适用于 `qubit-batch` 0.15 和 Rust 1.94 及以上版本。面向需要立刻处理一批有限
 数据、并希望拿到可审计结果的应用或库作者；它不用于构建常驻队列、调度器或 worker pool。
 
 ## 手册目标与读者
@@ -36,7 +36,7 @@
 
 ```toml
 [dependencies]
-qubit-batch = "0.14"
+qubit-batch = "^0.15"
 ```
 
 ## 核心工作流
@@ -132,7 +132,7 @@ consumer 必须满足 `Send + Sync + 'static`，因此不能捕获非 `'static` 
 输入项仍可借用调用方数据，但必须满足 `Send`；并行路径使用 scoped worker，输入借用会在调用
 返回前结束。consumer 需要共享状态时，应捕获拥有所有权的值，例如克隆一个 `Arc`。`Arc::clone`
 让 consumer 持有共享所有权，并不会延长被借用值本身的生命周期。如果 consumer 必须借用调用方
-状态，请使用 [`SequentialBatchProcessor::with_consumer`](https://docs.rs/qubit-batch/0.14.4/qubit_batch/process/impls/struct.SequentialBatchProcessor.html#method.with_consumer)。并行 processor 默认会让小批次走顺序
+状态，请使用 [`SequentialBatchProcessor::with_consumer`](https://docs.rs/qubit-batch/0.15/qubit_batch/process/impls/struct.SequentialBatchProcessor.html#method.with_consumer)。并行 processor 默认会让小批次走顺序
 路径；调整 `thread_count` 和 `sequential_threshold` 前，应先测量真实负载：
 
 ```rust
@@ -329,7 +329,7 @@ assert_eq!(result.outputs().len(), 2);
 
 ```toml
 [dependencies]
-qubit-batch = "0.14"
+qubit-batch = "^0.15"
 qubit-progress = { version = "0.9", default-features = false }
 ```
 

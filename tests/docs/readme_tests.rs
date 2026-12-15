@@ -10,12 +10,15 @@
 const CARGO_TOML: &str = include_str!("../../Cargo.toml");
 const README_EN: &str = include_str!("../../README.md");
 const README_ZH: &str = include_str!("../../README.zh_CN.md");
-/// Ensures README dependency snippets use the same major.minor line as
-/// `[package] version`.
+/// Ensures README dependency snippets use the caret `^major.minor` requirement
+/// matching `[package] version`.
 #[test]
 fn test_readme_dependency_version_matches_cargo_toml() {
     let cargo_version = extract_package_version(CARGO_TOML).expect("Failed to extract version from Cargo.toml");
-    let expected = minor_series(cargo_version).expect("Cargo.toml version must have major.minor");
+    let expected = format!(
+        "^{}",
+        minor_series(cargo_version).expect("Cargo.toml version must have major.minor")
+    );
     let readme_en_version =
         extract_readme_dependency_version(README_EN).expect("Failed to extract version from README.md");
     let readme_zh_version =
