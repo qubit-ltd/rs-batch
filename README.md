@@ -3,7 +3,7 @@
 [![Rust CI](https://github.com/qubit-ltd/rs-batch/actions/workflows/ci.yml/badge.svg)](https://github.com/qubit-ltd/rs-batch/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://qubit-ltd.github.io/rs-batch/coverage-badge.json)](https://qubit-ltd.github.io/rs-batch/coverage/)
 [![Crates.io](https://img.shields.io/crates/v/qubit-batch.svg?color=blue)](https://crates.io/crates/qubit-batch)
-[![Rust](https://img.shields.io/badge/rust-1.94+-blue.svg?logo=rust)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.100.1+-blue.svg?logo=rust)](https://www.rust-lang.org)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![中文文档](https://img.shields.io/badge/文档-中文版-blue.svg)](README.zh_CN.md)
 
@@ -18,7 +18,7 @@ without coupling a shared library to a particular async runtime.
 qubit-batch = "0.14"
 ```
 
-Use Rust 1.94 or later. Add `qubit-function = "0.18"` when implementing
+Use Rust 1.100.1 or later. Add `qubit-function = "0.18"` when implementing
 `Runnable`, `Callable`, or `Consumer` types directly. Add `qubit-progress =
 "0.9"` when implementing a custom progress reporter or using the public
 parallel execution SPI with a reporter such as `NoopReporter`.

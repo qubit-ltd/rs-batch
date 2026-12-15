@@ -8,7 +8,6 @@
 use std::io;
 
 use qubit_atomic::Atomic;
-
 use qubit_progress::Event;
 use qubit_progress::Reporter;
 use qubit_progress::ReporterError;

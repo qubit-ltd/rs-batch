@@ -12,7 +12,6 @@ pub(crate) use qubit_atomic::atomic::primitive::AtomicBool;
 pub(crate) use qubit_atomic::atomic::primitive::AtomicU64;
 #[cfg(not(loom))]
 pub(crate) use qubit_atomic::atomic::primitive::AtomicUsize;
-
 #[cfg(loom)]
 pub(crate) use qubit_atomic_loom::LoomAtomicBool as AtomicBool;
 #[cfg(loom)]

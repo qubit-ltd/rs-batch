@@ -162,9 +162,7 @@ impl<E> ParallelBatchExecutionContext<E> {
     #[must_use]
     #[inline]
     pub(crate) fn is_accepting(&self) -> bool {
-        !self.state.source_exhausted()
-            && !self.status.is_failed()
-            && !self.state.should_stop_accepting()
+        !self.state.source_exhausted() && !self.status.is_failed() && !self.state.should_stop_accepting()
     }
 
     /// Accepts one source task and assigns it a unique in-range token.
@@ -196,11 +194,7 @@ impl<E> ParallelBatchExecutionContext<E> {
             return None;
         }
         let _ = self.state.record_task_accepted();
-        Some(ParallelBatchTask::new(
-            self.execution_id,
-            observed_count - 1,
-            task,
-        ))
+        Some(ParallelBatchTask::new(self.execution_id, observed_count - 1, task))
     }
 
     /// Pulls and accepts one task from a single scheduler-owned source.
@@ -229,10 +223,7 @@ impl<E> ParallelBatchExecutionContext<E> {
     where
         I: Iterator,
     {
-        if self.state.source_exhausted()
-            || self.status.is_failed()
-            || self.state.should_stop_accepting()
-        {
+        if self.state.source_exhausted() || self.status.is_failed() || self.state.should_stop_accepting() {
             return None;
         }
         match tasks.next() {

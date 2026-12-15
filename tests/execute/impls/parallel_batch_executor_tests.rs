@@ -421,8 +421,8 @@ impl Reporter for CoordinatedRunningReporter {
     fn report(&self, event: &Event) -> Result<(), ReporterError> {
         self.recorded.report(event)?;
         if event.phase() == Phase::Running && event.metrics().first().is_some_and(|metric| metric.active() > 0) {
-            // The caller releases gated tasks only after this active-task event is
-            // observed.
+            // The caller releases gated tasks only after this active-task event
+            // is observed.
             let _ = self.running.try_send(());
             if let Some(message) = self.panic_message {
                 panic!("{message}");

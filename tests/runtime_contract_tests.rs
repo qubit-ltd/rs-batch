@@ -18,6 +18,7 @@ use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use qubit_atomic::Atomic;
 use qubit_batch::BatchExecutionError;
 use qubit_batch::BatchExecutor;
 use qubit_batch::BatchTaskError;
@@ -25,7 +26,6 @@ use qubit_batch::BatchTermination;
 use qubit_batch::ParallelBatchExecutor;
 use qubit_batch::TaskFailurePolicy;
 use qubit_batch::execute::spi::ParallelBatchExecutionCoordinator;
-use qubit_atomic::Atomic;
 use qubit_function::Runnable;
 use qubit_progress::Event;
 use qubit_progress::Phase;
