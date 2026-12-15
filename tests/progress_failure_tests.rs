@@ -8,10 +8,9 @@
 //! Behavioral coverage for [`ProgressFailure`](qubit_batch::ProgressFailure).
 
 use std::error::Error;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use qubit_atomic::Atomic;
 use qubit_batch::ProgressFailure;
 use qubit_progress::AutoReporterError;
 use qubit_progress::CompletionError;
@@ -26,20 +25,20 @@ use qubit_progress::StartError;
 
 #[derive(Debug)]
 struct TerminalFailingReporter {
-    remaining_successes: AtomicUsize,
+    remaining_successes: Atomic<usize>,
 }
 
 impl TerminalFailingReporter {
     const fn new() -> Self {
         Self {
-            remaining_successes: AtomicUsize::new(1),
+            remaining_successes: Atomic::<usize>::const_new(1),
         }
     }
 }
 
 impl Reporter for TerminalFailingReporter {
     fn report(&self, _event: &Event) -> Result<(), ReporterError> {
-        if self.remaining_successes.fetch_sub(1, Ordering::SeqCst) != 0 {
+        if self.remaining_successes.seq_cst().fetch_dec() != 0 {
             Ok(())
         } else {
             Err(ReporterError::message("terminal report failed"))
