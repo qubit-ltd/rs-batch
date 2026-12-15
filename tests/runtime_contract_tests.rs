@@ -13,13 +13,12 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::Condvar;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use qubit_atomic::Atomic;
 use qubit_batch::BatchExecutionError;
 use qubit_batch::BatchExecutor;
 use qubit_batch::BatchTaskError;
@@ -79,8 +78,8 @@ fn run_with_watchdog(test_name: &str, scenario: impl FnOnce()) {
 struct ObservedItems {
     next: usize,
     count: usize,
-    observed: Arc<AtomicUsize>,
-    completed: Arc<AtomicUsize>,
+    observed: Arc<Atomic<usize>>,
+    completed: Arc<Atomic<usize>>,
     max_unfinished: usize,
     window_full_sender: Option<mpsc::SyncSender<()>>,
 }
@@ -89,8 +88,8 @@ impl ObservedItems {
     /// Creates an observed source that enforces the unfinished-item bound.
     fn new(
         count: usize,
-        observed: Arc<AtomicUsize>,
-        completed: Arc<AtomicUsize>,
+        observed: Arc<Atomic<usize>>,
+        completed: Arc<Atomic<usize>>,
         max_unfinished: usize,
         window_full_sender: mpsc::SyncSender<()>,
     ) -> Self {
@@ -115,8 +114,8 @@ impl Iterator for ObservedItems {
         }
         let item = self.next;
         self.next += 1;
-        let observed = self.observed.fetch_add(1, Ordering::AcqRel) + 1;
-        let completed = self.completed.load(Ordering::Acquire);
+        let observed = self.observed.inc_and_get();
+        let completed = self.completed.load();
         assert!(
             observed - completed <= self.max_unfinished,
             "unfinished source observations exceeded {}: \
@@ -142,12 +141,12 @@ impl ExactSizeIterator for ObservedItems {}
 
 /// Runnable that records completion in a shared counter.
 struct CountingTask {
-    completed: Arc<AtomicUsize>,
+    completed: Arc<Atomic<usize>>,
 }
 
 impl CountingTask {
     /// Creates a task that increments `completed` when run.
-    fn new(completed: Arc<AtomicUsize>) -> Self {
+    fn new(completed: Arc<Atomic<usize>>) -> Self {
         Self { completed }
     }
 }
@@ -155,7 +154,7 @@ impl CountingTask {
 impl Runnable<()> for CountingTask {
     /// Records one successful task completion.
     fn run(&mut self) -> Result<(), ()> {
-        self.completed.fetch_add(1, Ordering::AcqRel);
+        self.completed.fetch_inc();
         Ok(())
     }
 }
@@ -163,7 +162,7 @@ impl Runnable<()> for CountingTask {
 /// Task used to verify that already accepted work drains after a policy stop.
 struct PolicyTask {
     fail: bool,
-    later_calls: Arc<AtomicUsize>,
+    later_calls: Arc<Atomic<usize>>,
 }
 
 impl Runnable<()> for PolicyTask {
@@ -171,7 +170,7 @@ impl Runnable<()> for PolicyTask {
         if self.fail {
             Err(())
         } else {
-            self.later_calls.fetch_add(1, Ordering::AcqRel);
+            self.later_calls.fetch_inc();
             Ok(())
         }
     }
@@ -368,8 +367,8 @@ fn test_parallel_executor_bounds_unfinished_admission_window() {
             .build()
             .expect("parallel executor should build");
         let gate = Arc::new((Mutex::new(false), Condvar::new()));
-        let observed = Arc::new(AtomicUsize::new(0));
-        let completed = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::new(Atomic::<usize>::new(0));
+        let completed = Arc::new(Atomic::<usize>::new(0));
         let (window_full_sender, window_full_receiver) = mpsc::sync_channel(0);
         let (started_sender, started_receiver) = mpsc::sync_channel(ITEM_COUNT);
 
@@ -394,7 +393,7 @@ fn test_parallel_executor_bounds_unfinished_admission_window() {
                             while !*released {
                                 released = ready.wait(released).unwrap_or_else(std::sync::PoisonError::into_inner);
                             }
-                            completed.fetch_add(1, Ordering::AcqRel);
+                            completed.fetch_inc();
                             Ok::<(), ()>(())
                         },
                     )
@@ -409,8 +408,8 @@ fn test_parallel_executor_bounds_unfinished_admission_window() {
             window_full_receiver
                 .recv()
                 .expect("blocked workers should fill the bounded admission window");
-            assert_eq!(observed.load(Ordering::Acquire), MAX_UNFINISHED_ADMISSIONS);
-            assert_eq!(completed.load(Ordering::Acquire), 0);
+            assert_eq!(observed.load(), MAX_UNFINISHED_ADMISSIONS);
+            assert_eq!(completed.load(), 0);
 
             let (lock, ready) = gate.as_ref();
             *lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = true;
@@ -419,15 +418,15 @@ fn test_parallel_executor_bounds_unfinished_admission_window() {
             let outcome = runner.join().expect("bounded-window runner should join");
             assert_eq!(outcome.completed_count(), ITEM_COUNT);
         });
-        assert_eq!(observed.load(Ordering::Acquire), ITEM_COUNT);
-        assert_eq!(completed.load(Ordering::Acquire), ITEM_COUNT);
+        assert_eq!(observed.load(), ITEM_COUNT);
+        assert_eq!(completed.load(), ITEM_COUNT);
     });
 }
 
 #[test]
 fn test_accepted_tokens_finish_after_failure_stops_admission() {
     let coordinator = ParallelBatchExecutionCoordinator::new(Arc::new(NoopReporter), Duration::ZERO);
-    let later_calls = Arc::new(AtomicUsize::new(0));
+    let later_calls = Arc::new(Atomic::<usize>::new(0));
     let outcome = coordinator
         .execute_with_source(
             [
@@ -457,7 +456,7 @@ fn test_accepted_tokens_finish_after_failure_stops_admission() {
         )
         .expect("task failure policy should return an outcome");
 
-    assert_eq!(later_calls.load(Ordering::Acquire), 1);
+    assert_eq!(later_calls.load(), 1);
     assert_eq!(outcome.completed_count(), 2);
     assert_eq!(outcome.failed_count(), 1);
     assert_eq!(outcome.succeeded_count(), 1);
@@ -477,8 +476,8 @@ fn test_running_reporter_failure_stops_admission_and_drains_accepted_tokens() {
             let (failure_release_sender, failure_release_receiver) = mpsc::sync_channel(0);
             let reporter = CoordinatedFailingReporter::new(running_sender, failure_release_receiver);
             let coordinator = ParallelBatchExecutionCoordinator::new(Arc::new(reporter), Duration::ZERO);
-            let completed = Arc::new(AtomicUsize::new(0));
-            let accepted = Arc::new(AtomicUsize::new(0));
+            let completed = Arc::new(Atomic::<usize>::new(0));
+            let accepted = Arc::new(Atomic::<usize>::new(0));
 
             let error = coordinator
                 .execute_with_source(
@@ -488,7 +487,7 @@ fn test_running_reporter_failure_stops_admission_and_drains_accepted_tokens() {
                     |source, context| {
                         let first = source.next().expect("first task should be accepted");
                         let second = source.next().expect("second task should be accepted");
-                        accepted.store(2, Ordering::Release);
+                        accepted.store(2);
                         let (worker_release_sender, worker_release_receiver) = mpsc::sync_channel(0);
                         let (worker_done_sender, worker_done_receiver) = mpsc::sync_channel(0);
                         let (admission_stopped_sender, admission_stopped_receiver) = mpsc::sync_channel(0);
@@ -522,7 +521,7 @@ fn test_running_reporter_failure_stops_admission_and_drains_accepted_tokens() {
                                         );
                                         return;
                                     };
-                                    accepted.fetch_add(1, Ordering::AcqRel);
+                                    accepted.fetch_inc();
                                     probe_accepted += 1;
                                     context.execute_task(task);
                                 }
@@ -530,9 +529,9 @@ fn test_running_reporter_failure_stops_admission_and_drains_accepted_tokens() {
                             let probe_accepted = admission_stopped_receiver
                                 .recv()
                                 .expect("admission probe should observe published reporter failure");
-                            assert_eq!(accepted.load(Ordering::Acquire), probe_accepted + 2);
+                            assert_eq!(accepted.load(), probe_accepted + 2);
                             assert!(
-                                accepted.load(Ordering::Acquire) < DECLARED_COUNT,
+                                accepted.load() < DECLARED_COUNT,
                                 "admission-stop acknowledgement must precede count exhaustion",
                             );
 
@@ -554,8 +553,8 @@ fn test_running_reporter_failure_stops_admission_and_drains_accepted_tokens() {
             let BatchExecutionError::ProgressReport { outcome, .. } = error else {
                 panic!("running reporter failure should be a progress error");
             };
-            assert_eq!(outcome.completed_count(), accepted.load(Ordering::Acquire));
-            assert_eq!(completed.load(Ordering::Acquire), accepted.load(Ordering::Acquire));
+            assert_eq!(outcome.completed_count(), accepted.load());
+            assert_eq!(completed.load(), accepted.load());
             assert!(outcome.completed_count() >= 2);
         },
     );

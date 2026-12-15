@@ -62,7 +62,7 @@ impl BatchProcessState {
     #[must_use = "inspect the returned value"]
     #[inline]
     pub(crate) fn observed_count(&self) -> usize {
-        self.observed_count.get()
+        self.observed_count.load()
     }
 
     /// Returns the completed item count.
@@ -84,7 +84,7 @@ impl BatchProcessState {
     #[must_use = "inspect the returned value"]
     #[inline]
     pub(crate) fn chunk_count(&self) -> usize {
-        self.chunk_count.get()
+        self.chunk_count.load()
     }
 
     /// Records one observed item.
@@ -211,7 +211,7 @@ impl BatchProcessState {
         BatchProcessResult::builder(self.item_count)
             .completed_count(snapshot.completed() as usize)
             .processed_count(snapshot.succeeded() as usize)
-            .chunk_count(self.chunk_count.get())
+            .chunk_count(self.chunk_count.load())
             .elapsed(elapsed)
             .build()
             .expect("chunked batch process state should collect consistent counters")

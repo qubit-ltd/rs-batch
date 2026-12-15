@@ -8,16 +8,11 @@
 //! Atomic synchronization aliases used by production state and Loom tests.
 
 #[cfg(not(loom))]
-pub(crate) use std::sync::atomic::AtomicBool;
-pub(crate) use std::sync::atomic::AtomicU64;
+pub(crate) use qubit_atomic::atomic::primitive::AtomicBool;
+pub(crate) use qubit_atomic::atomic::primitive::AtomicU64;
 #[cfg(not(loom))]
-pub(crate) use std::sync::atomic::AtomicUsize;
-#[cfg(not(loom))]
-pub(crate) use std::sync::atomic::Ordering;
-
+pub(crate) use qubit_atomic::atomic::primitive::AtomicUsize;
 #[cfg(loom)]
-pub(crate) use loom::sync::atomic::AtomicBool;
+pub(crate) use qubit_atomic_loom::LoomAtomicBool as AtomicBool;
 #[cfg(loom)]
-pub(crate) use loom::sync::atomic::AtomicUsize;
-#[cfg(loom)]
-pub(crate) use loom::sync::atomic::Ordering;
+pub(crate) use qubit_atomic_loom::LoomAtomicUsize as AtomicUsize;

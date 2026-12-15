@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use qubit_atomic::ArcAtomicCount;
+use qubit_atomic::AtomicCount;
 use qubit_batch::BatchExecutionError;
 use qubit_batch::SequentialBatchExecutor;
 use qubit_batch::TaskFailurePolicy;
@@ -72,7 +72,7 @@ fn test_sequential_batch_executor_preserves_count_error_when_failure_report_fail
 #[test]
 fn test_sequential_batch_executor_executes_successfully() {
     let executor = SequentialBatchExecutor::new();
-    let counter = ArcAtomicCount::zero();
+    let counter = Arc::new(AtomicCount::zero());
     let tasks = vec![
         TestTask::count_success(counter.clone()),
         TestTask::count_success(counter.clone()),
@@ -83,7 +83,7 @@ fn test_sequential_batch_executor_executes_successfully() {
         .execute_with_count(tasks, 3)
         .expect("sequential batch should succeed");
 
-    assert_eq!(counter.get(), 3);
+    assert_eq!(counter.load(), 3);
     assert_eq!(result.completed_count(), 3);
     assert_eq!(result.succeeded_count(), 3);
     assert_eq!(result.failure_count(), 0);

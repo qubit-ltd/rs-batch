@@ -8,10 +8,11 @@
 //! Configurable runnable tasks for executor tests.
 
 use std::panic::panic_any;
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use qubit_atomic::ArcAtomicCount;
+use qubit_atomic::AtomicCount;
 use qubit_function::Runnable;
 
 /// Test task behavior used to keep executor coverage in one monomorphization.
@@ -22,7 +23,7 @@ pub enum TestTaskAction {
     /// Increment the supplied counter, then succeed.
     CountSuccess {
         /// Counter incremented by this task.
-        counter: ArcAtomicCount,
+        counter: Arc<AtomicCount>,
     },
     /// Return a task error.
     Fail {
@@ -78,7 +79,7 @@ impl TestTask {
     /// A counting successful test task.
     #[must_use]
     #[inline]
-    pub fn count_success(counter: ArcAtomicCount) -> Self {
+    pub fn count_success(counter: Arc<AtomicCount>) -> Self {
         Self {
             action: TestTaskAction::CountSuccess { counter },
         }

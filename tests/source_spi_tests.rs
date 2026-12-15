@@ -10,10 +10,9 @@
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use qubit_atomic::Atomic;
 use qubit_batch::BatchExecutionError;
 use qubit_batch::BatchTermination;
 use qubit_batch::TaskFailurePolicy;
@@ -81,12 +80,12 @@ fn test_source_scheduler_return_without_exhaustion_is_incomplete() {
 
 #[test]
 fn test_extra_source_item_remains_unobserved_when_schedule_returns_early() {
-    let pulls = Arc::new(AtomicUsize::new(0));
+    let pulls = Arc::new(Atomic::<usize>::new(0));
     let observed = Arc::clone(&pulls);
     let reporter = Arc::new(RecordingReporter::default());
     let coordinator = ParallelBatchExecutionCoordinator::new(reporter.clone(), Duration::ZERO);
     let tasks = (0..2).map(|_| || Ok::<(), ()>(())).inspect(move |_| {
-        observed.fetch_add(1, Ordering::Relaxed);
+        observed.relaxed().fetch_inc();
     });
 
     let error = coordinator
@@ -101,7 +100,7 @@ fn test_extra_source_item_remains_unobserved_when_schedule_returns_early() {
         "returning before observing the extra item should be incomplete"
     );
     assert_eq!(error.outcome().completed_count(), 1);
-    assert_eq!(pulls.load(Ordering::Relaxed), 1);
+    assert_eq!(pulls.load_relaxed(), 1);
     let phases = reporter.0.lock().expect("phase log lock must be healthy");
     assert_eq!(phases.first(), Some(&Phase::Started));
     assert_eq!(phases.last(), Some(&Phase::Failed));

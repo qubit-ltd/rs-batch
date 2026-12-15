@@ -14,10 +14,9 @@ use qubit_progress::ProgressNotifier;
 use super::BatchExecutionState;
 use super::ParallelBatchTask;
 use crate::sync::AtomicU64;
-use crate::sync::Ordering;
 
 /// Allocates identities for active execution contexts.
-static NEXT_EXECUTION_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_EXECUTION_ID: AtomicU64 = AtomicU64::const_new(1);
 
 /// Allocates the next nonzero execution identity without wrapping.
 ///
@@ -33,7 +32,8 @@ static NEXT_EXECUTION_ID: AtomicU64 = AtomicU64::new(1);
 #[inline]
 fn next_execution_id() -> u64 {
     NEXT_EXECUTION_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
+        .relaxed()
+        .try_fetch_inc()
         .expect("parallel batch execution context id space exhausted")
 }
 

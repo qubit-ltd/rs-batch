@@ -26,7 +26,6 @@ use crate::BatchTermination;
 use crate::TaskFailurePolicy;
 use crate::execute::panic_payload_to_error;
 use crate::sync::AtomicUsize;
-use crate::sync::Ordering;
 
 /// Metric id used for task progress counters.
 pub(crate) const EXECUTION_PROGRESS_METRIC_ID: &str = "tasks";
@@ -202,7 +201,7 @@ impl<E> BatchExecutionState<E> {
             }
         };
         if status == TaskExecutionStatus::Failed {
-            let failures = self.failure_count_atomic.fetch_add(1, Ordering::AcqRel) + 1;
+            let failures = self.failure_count_atomic.inc_and_get();
             if self.task_failure_policy.should_stop(failures) {
                 self.acceptance.stop();
             }

@@ -13,11 +13,10 @@ use std::sync::Arc;
 use std::sync::Barrier;
 use std::sync::Condvar;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
+use qubit_atomic::Atomic;
 use qubit_atomic::AtomicCount;
 use qubit_batch::BatchProcessError;
 use qubit_batch::BatchProcessor;
@@ -332,22 +331,22 @@ fn test_parallel_batch_processor_uses_configured_thread_count() {
             "::test_parallel_batch_processor_uses_configured_thread_count"
         ),
         || {
-            let active = Arc::new(AtomicUsize::new(0));
-            let maximum = Arc::new(AtomicUsize::new(0));
+            let active = Arc::new(Atomic::<usize>::new(0));
+            let maximum = Arc::new(Atomic::<usize>::new(0));
             let entered = Arc::new(Barrier::new(2));
             let release = Arc::new(Barrier::new(2));
             let work = {
                 let active = Arc::clone(&active);
                 let maximum = Arc::clone(&maximum);
                 move |index: usize| {
-                    let now = active.fetch_add(1, Ordering::SeqCst) + 1;
-                    maximum.fetch_max(now, Ordering::SeqCst);
+                    let now = active.seq_cst().inc_and_get();
+                    maximum.seq_cst().fetch_max(now);
                     if index < 2 {
                         entered.wait();
-                        maximum.fetch_max(active.load(Ordering::SeqCst), Ordering::SeqCst);
+                        maximum.seq_cst().fetch_max(active.load_seq_cst());
                         release.wait();
                     }
-                    active.fetch_sub(1, Ordering::SeqCst);
+                    active.seq_cst().fetch_dec();
                 }
             };
             let mut processor = ParallelBatchProcessor::builder(move |index: &usize| work(*index))
@@ -363,8 +362,8 @@ fn test_parallel_batch_processor_uses_configured_thread_count() {
             assert_eq!(processor.sequential_threshold(), 0);
             assert_eq!(result.completed_count(), 6);
             assert_eq!(result.processed_count(), 6);
-            assert_eq!(maximum.load(Ordering::SeqCst), 2);
-            assert_eq!(active.load(Ordering::SeqCst), 0);
+            assert_eq!(maximum.load_seq_cst(), 2);
+            assert_eq!(active.load_seq_cst(), 0);
         },
     );
 }
@@ -387,11 +386,11 @@ fn test_parallel_batch_processor_parallel_count_mismatches() {
                     let reporter = Arc::new(PhaseRecordingReporter::new());
                     let concurrent_items = Arc::new(Barrier::new(2));
                     let worker_barrier = Arc::clone(&concurrent_items);
-                    let callback_count = Arc::new(AtomicUsize::new(0));
+                    let callback_count = Arc::new(Atomic::<usize>::new(0));
                     let worker_callback_count = Arc::clone(&callback_count);
                     let mut processor = ParallelBatchProcessor::builder(move |item: &i32| {
                         recorded.lock().expect("value log should be healthy").push(*item);
-                        let callback_index = worker_callback_count.fetch_add(1, Ordering::SeqCst);
+                        let callback_index = worker_callback_count.seq_cst().fetch_inc();
                         if threshold == 0 && callback_index < 2 {
                             worker_barrier.wait();
                         }
@@ -450,8 +449,8 @@ fn test_parallel_batch_processor_running_failures_stop_source() {
         || {
             for panics in [false, true] {
                 let released = Arc::new((Mutex::new(false), Condvar::new()));
-                let completed = Arc::new(AtomicUsize::new(0));
-                let observed = Arc::new(AtomicUsize::new(0));
+                let completed = Arc::new(Atomic::<usize>::new(0));
+                let observed = Arc::new(Atomic::<usize>::new(0));
                 let worker_release = Arc::clone(&released);
                 let worker_completed = Arc::clone(&completed);
                 let mut processor = ParallelBatchProcessor::builder(move |item: &usize| {
@@ -462,7 +461,7 @@ fn test_parallel_batch_processor_running_failures_stop_source() {
                             .wait_while(released, |released| !*released)
                             .expect("release wait should be healthy");
                     }
-                    worker_completed.fetch_add(1, Ordering::SeqCst);
+                    worker_completed.seq_cst().fetch_inc();
                 })
                 .thread_count(2)
                 .sequential_threshold(0)
@@ -475,7 +474,7 @@ fn test_parallel_batch_processor_running_failures_stop_source() {
                 .expect("parallel processor should build");
                 let pulls = Arc::clone(&observed);
                 let source = (0usize..).inspect(move |_| {
-                    pulls.fetch_add(1, Ordering::SeqCst);
+                    pulls.seq_cst().fetch_inc();
                 });
                 let error = processor
                     .process_with_count(source, usize::MAX)
@@ -490,13 +489,13 @@ fn test_parallel_batch_processor_running_failures_stop_source() {
                     }
                     other => panic!("unexpected running failure: {other:?}"),
                 }
-                let completed = completed.load(Ordering::SeqCst);
+                let completed = completed.load_seq_cst();
                 assert!(completed > 0);
                 assert!(completed < usize::MAX);
                 assert_eq!(result.item_count(), usize::MAX);
                 assert_eq!(result.completed_count(), completed);
                 assert_eq!(result.processed_count(), completed);
-                assert!(observed.load(Ordering::SeqCst) >= completed);
+                assert!(observed.load_seq_cst() >= completed);
             }
         },
     );
@@ -614,8 +613,8 @@ fn test_parallel_batch_processor_supports_non_static_items() {
         .expect("borrowed items should process");
 
     assert_eq!(result.processed_count(), 2);
-    assert_eq!(first.get(), 1);
-    assert_eq!(second.get(), 1);
+    assert_eq!(first.load(), 1);
+    assert_eq!(second.load(), 1);
 }
 
 #[test]

@@ -7,18 +7,16 @@
 // =============================================================================
 //! Regression tests for source admission after a processing stop signal.
 
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::Atomic;
 
 use crate::utils::run_scoped_parallel;
 
 #[test]
 fn test_scoped_processing_does_not_pull_next_source_item_after_stop() {
-    let pulls = AtomicUsize::new(0);
-    let stopped = AtomicBool::new(false);
+    let pulls = Atomic::<usize>::new(0);
+    let stopped = Atomic::new(false);
     let source = std::iter::from_fn(|| {
-        pulls.fetch_add(1, Ordering::Relaxed);
+        pulls.relaxed().fetch_inc();
         Some(1)
     });
 
@@ -27,15 +25,15 @@ fn test_scoped_processing_does_not_pull_next_source_item_after_stop() {
         3,
         1,
         || {
-            stopped.store(true, Ordering::Release);
+            stopped.store(true);
             1
         },
-        || stopped.load(Ordering::Acquire),
+        || stopped.load(),
         |_, _| {},
     );
 
     assert_eq!(
-        pulls.load(Ordering::Relaxed),
+        pulls.load_relaxed(),
         1,
         "the source should not be pulled again after processing stops"
     );
