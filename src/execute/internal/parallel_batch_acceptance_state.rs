@@ -7,7 +7,6 @@
 // =============================================================================
 use crate::sync::AtomicBool;
 use crate::sync::AtomicUsize;
-use crate::sync::Ordering;
 
 /// Atomic source-admission state shared by scheduler and worker threads.
 pub(crate) struct ParallelBatchAcceptanceState {
@@ -65,7 +64,7 @@ impl ParallelBatchAcceptanceState {
     #[must_use = "inspect the returned value"]
     #[inline]
     pub(crate) fn observed_count(&self) -> usize {
-        self.observed_count.load(Ordering::Acquire)
+        self.observed_count.load()
     }
 
     /// Returns the accepted task count.
@@ -76,7 +75,7 @@ impl ParallelBatchAcceptanceState {
     #[must_use = "inspect the returned value"]
     #[inline]
     pub(crate) fn accepted_count(&self) -> usize {
-        self.accepted_count.load(Ordering::Acquire)
+        self.accepted_count.load()
     }
 
     /// Returns whether source admission has stopped.
@@ -87,7 +86,7 @@ impl ParallelBatchAcceptanceState {
     #[must_use = "inspect the returned value"]
     #[inline]
     pub(crate) fn should_stop(&self) -> bool {
-        self.stop_accepting.load(Ordering::Acquire)
+        self.stop_accepting.load()
     }
 
     /// Returns whether the source iterator reached its terminal `None`.
@@ -99,13 +98,13 @@ impl ParallelBatchAcceptanceState {
     #[must_use = "inspect the returned value"]
     #[inline]
     pub(crate) fn source_exhausted(&self) -> bool {
-        self.source_exhausted.load(Ordering::Acquire)
+        self.source_exhausted.load()
     }
 
     /// Records a real terminal `None` from the source iterator.
     #[inline]
     pub(crate) fn mark_source_exhausted(&self) {
-        self.source_exhausted.store(true, Ordering::Release);
+        self.source_exhausted.store(true);
     }
 
     /// Records one observed source task and returns the new total.
@@ -115,7 +114,7 @@ impl ParallelBatchAcceptanceState {
     /// The observed source-task count after recording the task.
     #[inline]
     pub(crate) fn record_observed(&self) -> usize {
-        self.observed_count.fetch_add(1, Ordering::AcqRel) + 1
+        self.observed_count.inc_and_get()
     }
 
     /// Records an observation when the stop flag is clear at the initial check.
@@ -144,12 +143,12 @@ impl ParallelBatchAcceptanceState {
     /// The accepted source-task count after recording the task.
     #[inline]
     pub(crate) fn record_accepted(&self) -> usize {
-        self.accepted_count.fetch_add(1, Ordering::AcqRel) + 1
+        self.accepted_count.inc_and_get()
     }
 
     /// Marks source admission as stopped.
     #[inline]
     pub(crate) fn stop(&self) {
-        self.stop_accepting.store(true, Ordering::Release);
+        self.stop_accepting.store(true);
     }
 }

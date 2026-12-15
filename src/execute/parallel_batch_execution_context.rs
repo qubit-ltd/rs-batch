@@ -14,10 +14,9 @@ use qubit_progress::ProgressNotifier;
 use super::BatchExecutionState;
 use super::ParallelBatchTask;
 use crate::sync::AtomicU64;
-use crate::sync::Ordering;
 
 /// Allocates identities for active execution contexts.
-static NEXT_EXECUTION_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_EXECUTION_ID: AtomicU64 = AtomicU64::const_new(1);
 
 /// Allocates the next nonzero execution identity without wrapping.
 ///
@@ -33,7 +32,8 @@ static NEXT_EXECUTION_ID: AtomicU64 = AtomicU64::new(1);
 #[inline]
 fn next_execution_id() -> u64 {
     NEXT_EXECUTION_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
+        .relaxed()
+        .try_fetch_inc()
         .expect("parallel batch execution context id space exhausted")
 }
 
@@ -162,7 +162,9 @@ impl<E> ParallelBatchExecutionContext<E> {
     #[must_use]
     #[inline]
     pub(crate) fn is_accepting(&self) -> bool {
-        !self.state.source_exhausted() && !self.status.is_failed() && !self.state.should_stop_accepting()
+        !self.state.source_exhausted()
+            && !self.status.is_failed()
+            && !self.state.should_stop_accepting()
     }
 
     /// Accepts one source task and assigns it a unique in-range token.
@@ -194,7 +196,11 @@ impl<E> ParallelBatchExecutionContext<E> {
             return None;
         }
         let _ = self.state.record_task_accepted();
-        Some(ParallelBatchTask::new(self.execution_id, observed_count - 1, task))
+        Some(ParallelBatchTask::new(
+            self.execution_id,
+            observed_count - 1,
+            task,
+        ))
     }
 
     /// Pulls and accepts one task from a single scheduler-owned source.
@@ -223,7 +229,10 @@ impl<E> ParallelBatchExecutionContext<E> {
     where
         I: Iterator,
     {
-        if self.state.source_exhausted() || self.status.is_failed() || self.state.should_stop_accepting() {
+        if self.state.source_exhausted()
+            || self.status.is_failed()
+            || self.state.should_stop_accepting()
+        {
             return None;
         }
         match tasks.next() {

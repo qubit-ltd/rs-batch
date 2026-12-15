@@ -6,8 +6,8 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 use std::io;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+
+use qubit_atomic::Atomic;
 
 use qubit_progress::Event;
 use qubit_progress::Reporter;
@@ -16,7 +16,7 @@ use qubit_progress::ReporterError;
 /// Progress reporter that fails after a configured number of successful calls.
 pub struct FailingReporter {
     successful_calls: usize,
-    call_count: AtomicUsize,
+    call_count: Atomic<usize>,
 }
 
 impl FailingReporter {
@@ -26,7 +26,7 @@ impl FailingReporter {
     pub const fn after_successes(successful_calls: usize) -> Self {
         Self {
             successful_calls,
-            call_count: AtomicUsize::new(0),
+            call_count: Atomic::<usize>::const_new(0),
         }
     }
 }
@@ -34,7 +34,7 @@ impl FailingReporter {
 impl Reporter for FailingReporter {
     /// Accepts the configured prefix, then returns a synthetic I/O error.
     fn report(&self, _event: &Event) -> Result<(), ReporterError> {
-        let call_index = self.call_count.fetch_add(1, Ordering::AcqRel);
+        let call_index = self.call_count.fetch_inc();
         if call_index < self.successful_calls {
             Ok(())
         } else {
